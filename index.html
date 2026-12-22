@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supervisión de EC2 con CloudWatch y SNS · Néstor Briceño Estepa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F3F5F9; --card:#FFFFFF; --ink:#16203A; --muted:#4B5673;
+  --line:#CBD3E3; --accent:#0B7A6B; --accent-ink:#FFFFFF;
+  --head:"Bricolage Grotesque","Trebuchet MS",system-ui,sans-serif;
+  --body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#0E1424; --card:#161E33; --ink:#E8ECF7; --muted:#A3AECB;
+    --line:#2C3756; --accent:#3FC9B3; --accent-ink:#06201C;
+  }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:1.0625rem;line-height:1.65}
+a{color:var(--accent)}
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.wrap{max-width:62rem;margin:0 auto;padding:0 1.5rem}
+h1,h2,h3{font-family:var(--head);line-height:1.15;margin:0}
+h1{font-size:clamp(2.4rem,6vw,4rem);font-weight:700;letter-spacing:-.02em}
+h2{font-size:1.75rem;font-weight:700;margin-bottom:1.5rem}
+h3{font-size:1.15rem;font-weight:700}
+p{margin:0 0 1rem;max-width:42rem}
+section{padding:3.5rem 0;border-top:1px solid var(--line)}
+
+/* Hero */
+header.hero{padding:4rem 0 3.5rem}
+.hero-grid{display:flex;align-items:center;gap:2.5rem}
+.hero-grid .txt{flex:1}
+.avatar{width:11rem;height:11rem;border-radius:50%;object-fit:cover;border:4px solid var(--card);box-shadow:0 0 0 2px var(--line);flex:none}
+.hero .lead{font-size:1.25rem;color:var(--muted);margin:1.25rem 0 2rem;max-width:36rem}
+.actions{display:flex;flex-wrap:wrap;gap:.75rem}
+.btn{display:inline-block;padding:.7rem 1.25rem;border-radius:.5rem;font-weight:600;text-decoration:none;border:2px solid var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.ghost{color:var(--accent);background:transparent}
+
+/* Trayectoria */
+.path{list-style:none;margin:0;padding:0;display:grid;gap:1.5rem;grid-template-columns:repeat(4,1fr);position:relative}
+.path::before{content:"";position:absolute;left:0;right:0;top:.55rem;height:2px;background:var(--line)}
+.path li{position:relative;padding-top:2rem}
+.path li::before{content:"";position:absolute;top:0;left:0;width:1.1rem;height:1.1rem;border-radius:50%;background:var(--paper);border:3px solid var(--accent)}
+.path li.next::before{background:var(--accent)}
+.path p{font-size:.97rem;color:var(--muted);margin:.35rem 0 0}
+.when{font-size:.9rem;color:var(--accent);font-weight:600}
+
+/* Proyectos y formación */
+.grid{display:grid;gap:1.25rem;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.75rem;padding:1.5rem}
+.card p{color:var(--muted);font-size:.98rem}
+.tag{display:inline-block;font-size:.85rem;font-weight:600;padding:.15rem .6rem;border:1px solid var(--line);border-radius:2rem;color:var(--muted);margin-bottom:.75rem}
+.shot{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem;margin-bottom:1rem}
+ul.plain{margin:0;padding-left:1.2rem}
+ul.plain li{margin-bottom:.4rem}
+
+footer{padding:2.5rem 0 3.5rem;border-top:1px solid var(--line);color:var(--muted);font-size:.95rem}
+
+@media (max-width:760px){
+  header.hero{padding:2.5rem 0 2.5rem}
+  .hero-grid{flex-direction:column-reverse;align-items:flex-start;gap:1.5rem}
+  .avatar{width:8rem;height:8rem}
+  .path{grid-template-columns:1fr;gap:1.75rem;padding-left:2rem}
+  .path::before{left:.5rem;right:auto;top:0;bottom:0;width:2px;height:auto}
+  .path li{padding-top:0}
+  .path li::before{left:-2rem;top:.3rem}
+}
+</style>
+<style>main{padding-top:2.5rem;padding-bottom:3rem}h1{font-size:2.2rem;margin-bottom:1rem}h2{margin-top:2.5rem}h3{margin:1.5rem 0 .5rem}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1px solid var(--line);padding:.5rem .75rem;text-align:left}.diag{text-align:center;font-size:.95rem}.box{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1rem}.vpc{border:2px solid var(--accent);border-radius:.75rem;padding:1rem}.vpc .grid{margin-top:1rem;grid-template-columns:1fr 1fr}</style>
+<style>.flow{display:grid;gap:.4rem;justify-items:start}.flow .step{color:var(--muted);font-size:.95rem;padding-left:1rem}.flow .step::before{content:"↓ "}pre{background:var(--card);border:1px solid var(--line);border-radius:.6rem;padding:1rem;overflow-x:auto;font-size:.92rem;line-height:1.5}pre code{background:none}</style>
+</head>
+<body>
+<main class="wrap">
+<p><a href="https://nestbric.github.io/github.com-new/">← Volver al portfolio</a></p>
+<h1>Supervisión de una instancia EC2 con CloudWatch y SNS</h1>
+<p>Laboratorio guiado realizado durante mi formación en <strong>AWS re/Start</strong>. La documentación está redactada con mis palabras y se apoya en capturas de mi propia práctica.</p>
+<p><strong>Objetivo:</strong> crear una alarma de Amazon CloudWatch que avise por correo cuando la CPU de una instancia EC2 supera un umbral, provocar esa subida a propósito y comprobar que el aviso llega.</p>
+<p><strong>Servicios:</strong> Amazon CloudWatch, Amazon SNS y Amazon EC2 (con acceso por AWS Systems Manager Session Manager).</p>
+<h2>Escenario</h2>
+<p>Un consumo de CPU anormalmente alto puede ser una señal de que alguien ha tomado el control de una instancia, por ejemplo con malware que minera criptomonedas. El laboratorio simula esa situación con una herramienta de prueba de estrés sobre una instancia llamada <code>Stress Test</code>, y el objetivo es enterarme por correo en cuanto ocurra.</p>
+<h2>Cómo encaja cada pieza</h2>
+<div class="flow"><div class="box"><code>Stress Test</code> · instancia EC2</div><div class="step">publica la métrica</div><div class="box"><code>CPUUtilization</code> · CloudWatch</div><div class="step">la vigila la alarma</div><div class="box"><code>LabCPUUtilizationAlarm</code> · CPU mayor que 60 %</div><div class="step">cuando entra en alarma, avisa a</div><div class="box"><code>MyCwAlarm</code> · tema SNS, suscrito por correo electrónico</div></div>
+<h2>Pasos</h2>
+<h3>1. Preparar el aviso con SNS</h3>
+<p>Creé un tema de tipo <strong>Standard</strong> llamado <code>MyCwAlarm</code>. Un tema es el canal por el que SNS reparte los mensajes a quien esté suscrito.</p>
+<a href="01-crear-tema.png"><img class="shot" src="01-crear-tema.png" alt="Formulario de creación del tema con tipo Standard" loading="lazy"></a>
+<a href="02-tema-creado.png"><img class="shot" src="02-tema-creado.png" alt="Tema MyCwAlarm creado, con su suscripción confirmada" loading="lazy"></a>
+<p>Añadí una suscripción por correo electrónico. Mientras no se confirma, el estado es "Pending confirmation" y no llega ningún aviso: hay que abrir el correo de AWS y pulsar el enlace de confirmación.</p>
+<a href="03-suscripcion-confirmada.png"><img class="shot" src="03-suscripcion-confirmada.png" alt="Página de confirmación de la suscripción" loading="lazy"></a>
+<p>Después, la suscripción aparece como <strong>Confirmed</strong>.</p>
+<a href="04-suscripciones.png"><img class="shot" src="04-suscripciones.png" alt="Lista de suscripciones con estado Confirmed" loading="lazy"></a>
+<h3>2. Mirar las métricas de la instancia</h3>
+<p>EC2 publica métricas de cada instancia en CloudWatch. Entré en las métricas por instancia y seleccioné <code>CPUUtilization</code> de <code>Stress Test</code>. Con la instancia en reposo, el uso de CPU estaba muy por debajo del 10 %.</p>
+<a href="05-metricas-ec2.png"><img class="shot" src="05-metricas-ec2.png" alt="Métricas de EC2 por instancia" loading="lazy"></a>
+<a href="06-metrica-cpu.png"><img class="shot" src="06-metrica-cpu.png" alt="CPUUtilization de la instancia Stress Test" loading="lazy"></a>
+<h3>3. Crear la alarma</h3>
+<p>Configuré la alarma sobre esa métrica: estadística <strong>Average</strong>, periodo de <strong>1 minuto</strong> y umbral estático <strong>mayor que 60</strong>. La línea roja del gráfico marca el umbral.</p>
+<a href="07-alarma-condiciones.png"><img class="shot" src="07-alarma-condiciones.png" alt="Condiciones de la alarma" loading="lazy"></a>
+<p>Como acción, cuando la alarma pase al estado <strong>In alarm</strong> enviará una notificación al tema <code>MyCwAlarm</code>.</p>
+<a href="08-alarma-acciones.png"><img class="shot" src="08-alarma-acciones.png" alt="Acción de la alarma: notificar al tema SNS" loading="lazy"></a>
+<p>Le puse nombre (<code>LabCPUUtilizationAlarm</code>) y una descripción que explica qué vigila.</p>
+<a href="09-alarma-detalles.png"><img class="shot" src="09-alarma-detalles.png" alt="Nombre y descripción de la alarma" loading="lazy"></a>
+<p>Al crearla, el estado inicial fue "Insufficient data": todavía no había datos suficientes para evaluar la condición.</p>
+<a href="10-alarma-creada.png"><img class="shot" src="10-alarma-creada.png" alt="Alarma recién creada en estado Insufficient data" loading="lazy"></a>
+<h3>4. Provocar la subida de CPU</h3>
+<p>Me conecté a la instancia con Session Manager y lancé la herramienta de estrés con diez procesos durante 400 segundos:</p>
+<pre><code>sudo stress --cpu 10 -v --timeout 400s</code></pre>
+<a href="11-prueba-estres.png"><img class="shot" src="11-prueba-estres.png" alt="Prueba de estrés en marcha" loading="lazy"></a>
+<p>En un segundo terminal ejecuté <code>top</code> para ver el consumo en directo. La CPU estaba al 100 % en procesos de usuario y los diez procesos <code>stress</code> se repartían la CPU disponible, con un 10 % cada uno aproximadamente.</p>
+<a href="12-top.png"><img class="shot" src="12-top.png" alt="top mostrando la CPU al 100 %" loading="lazy"></a>
+<h3>5. Ver cómo salta la alarma</h3>
+<p>Tras unos minutos, la alarma pasó a <strong>In alarm</strong>. El gráfico muestra la métrica cruzando la línea del 60 %.</p>
+<a href="13-alarma-en-alarma.png"><img class="shot" src="13-alarma-en-alarma.png" alt="Alarma en estado In alarm" loading="lazy"></a>
+<p>Pocos minutos después de que la métrica registrara el pico, llegó el correo de aviso. Indica el nombre de la alarma, el cambio de estado de OK a ALARM y el valor que superó el umbral: casi un 99,6 % de CPU.</p>
+<a href="14-correo-alarma.png"><img class="shot" src="14-correo-alarma.png" alt="Correo de aviso de la alarma" loading="lazy"></a>
+<h3>6. Comprobar que vuelve a la normalidad</h3>
+<p>Cuando terminó la prueba de estrés, la CPU bajó y la alarma regresó a <strong>OK</strong>.</p>
+<a href="15-alarma-ok.png"><img class="shot" src="15-alarma-ok.png" alt="Alarma de nuevo en estado OK" loading="lazy"></a>
+<h3>7. Crear un panel</h3>
+<p>Por último, creé un panel de CloudWatch llamado <code>LabEC2Dashboard</code>.</p>
+<a href="16-panel-nuevo.png"><img class="shot" src="16-panel-nuevo.png" alt="Creación del panel" loading="lazy"></a>
+<p>Le añadí un gráfico de líneas con la métrica <code>CPUUtilization</code> de la instancia.</p>
+<a href="17-grafica-panel.png"><img class="shot" src="17-grafica-panel.png" alt="Selección de la métrica para el gráfico" loading="lazy"></a>
+<p>El resultado es una vista rápida donde se ve el pico de CPU de la prueba.</p>
+<a href="18-panel-final.png"><img class="shot" src="18-panel-final.png" alt="Panel con el gráfico de CPU" loading="lazy"></a>
+<p>En las capturas he tapado el identificador de cuenta, los ARN, mi dirección de correo y el identificador de sesión, que incluye mi nombre de usuario.</p>
+<h2>Qué aprendí</h2>
+<ul class="plain"><li>Una alarma de CloudWatch pasa por tres estados: <code>Insufficient data</code>, <code>OK</code> e <code>In alarm</code>. Al crearla empieza sin datos suficientes.</li><li>CloudWatch detecta y SNS entrega: sin una suscripción confirmada, el aviso no llega a nadie.</li><li>La alarma solo dice que algo va mal, no por qué. El siguiente paso es entrar en la instancia y mirar qué procesos consumen la CPU, como hice con <code>top</code>.</li><li>El periodo, la estadística y el número de datos que deben superar el umbral deciden la sensibilidad de la alarma.</li><li>Un panel resume las métricas importantes en una sola pantalla.</li></ul>
+<h2>Mejoras posibles</h2>
+<ul class="plain"><li>Exigir varios datos seguidos por encima del umbral, por ejemplo 3 de 5, para evitar falsas alarmas por picos breves.</li><li>Avisar también cuando la alarma vuelve a OK, para saber que el problema ha terminado.</li><li>Vigilar más indicadores, como el estado de la instancia o el tráfico de red. La memoria y el disco requieren instalar el agente de CloudWatch, porque EC2 no los envía por defecto.</li><li>Suscribir a más de una persona, o enviar los avisos a un canal de chat del equipo, en lugar de a un solo correo.</li><li>Si el aumento de CPU no tiene una causa conocida, tratarlo como un posible incidente de seguridad y revisar los procesos y los registros.</li></ul>
+</main>
+</body>
+</html>
